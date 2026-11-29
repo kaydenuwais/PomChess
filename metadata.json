@@ -1,0 +1,8 @@
+{
+  "name": "PomChess",
+  "description": "Strategic native Android chess with complete FIDE rules, an alpha-beta pruning AI opponent, and two-player pass-and-play mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

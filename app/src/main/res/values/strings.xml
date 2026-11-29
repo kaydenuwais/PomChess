@@ -1,0 +1,34 @@
+<resources>
+    <string name="app_name">PomChess</string>
+    <string name="mode_vs_ai">vs Engine</string>
+    <string name="mode_pass_and_play">Pass &amp; Play</string>
+    <string name="ai_thinking">Engine thinking…</string>
+    <string name="turn_white">White to move</string>
+    <string name="turn_black">Black to move</string>
+    <string name="status_check">Check</string>
+    <string name="status_checkmate_white">White wins by checkmate</string>
+    <string name="status_checkmate_black">Black wins by checkmate</string>
+    <string name="status_stalemate">Draw by stalemate</string>
+    <string name="status_insufficient_material">Draw by insufficient material</string>
+    <string name="action_new_game">New Game</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_flip">Flip</string>
+    <string name="action_play_again">Play Again</string>
+    <string name="action_review_board">Review Board</string>
+    <string name="promotion_title">Promote Pawn</string>
+    <string name="promotion_subtitle">Choose a piece to replace your pawn</string>
+    <string name="piece_queen">Queen</string>
+    <string name="piece_rook">Rook</string>
+    <string name="piece_bishop">Bishop</string>
+    <string name="piece_knight">Knight</string>
+    <string name="piece_king">King</string>
+    <string name="piece_pawn">Pawn</string>
+    <string name="player_white">White</string>
+    <string name="player_black">Black</string>
+    <string name="player_ai">PomChess AI</string>
+    <string name="ai_depth_label">Depth %1$d</string>
+    <string name="move_count_label">Move %1$d</string>
+    <string name="game_over_title">Game Over</string>
+    <string name="board_theme_slate">Slate</string>
+    <string name="board_theme_walnut">Walnut</string>
+</resources>
