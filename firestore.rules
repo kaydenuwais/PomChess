@@ -1,0 +1,152 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() == 6 && id.matches('^[A-Z0-9]{6}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidMatch(d) {
+      return d.keys().size() == 19 &&
+             d.keys().hasOnly([
+               'joinCode', 'status', 'hostUid', 'whiteUid', 'whiteName',
+               'blackUid', 'blackName', 'memberUids', 'fen', 'turn',
+               'moveCount', 'lastMoveUci', 'lastMoveSan', 'movesUci',
+               'outcome', 'winnerUid', 'drawOfferedBy', 'createdAt', 'updatedAt'
+             ]) &&
+             d.joinCode is string && d.joinCode.size() == 6 &&
+             d.status in ['WAITING', 'ACTIVE', 'FINISHED', 'ABANDONED'] &&
+             d.hostUid is string && d.hostUid.size() >= 1 && d.hostUid.size() <= 128 &&
+             d.whiteUid == d.hostUid &&
+             d.whiteName is string && d.whiteName.size() >= 1 && d.whiteName.size() <= 40 &&
+             d.blackUid is string && d.blackUid.size() <= 128 &&
+             d.blackName is string && d.blackName.size() <= 40 &&
+             d.memberUids is list && d.memberUids.size() >= 1 && d.memberUids.size() <= 2 &&
+             d.fen is string && d.fen.size() >= 15 && d.fen.size() <= 120 &&
+             d.turn in ['WHITE', 'BLACK'] &&
+             d.moveCount is int && d.moveCount >= 0 && d.moveCount <= 500 &&
+             d.lastMoveUci is string && d.lastMoveUci.size() <= 6 &&
+             d.lastMoveSan is string && d.lastMoveSan.size() <= 20 &&
+             d.movesUci is list && d.movesUci.size() == d.moveCount &&
+             d.outcome in ['', 'CHECKMATE', 'STALEMATE', 'INSUFFICIENT_MATERIAL', 'RESIGNATION', 'DRAW'] &&
+             d.winnerUid is string && d.winnerUid.size() <= 128 &&
+             d.drawOfferedBy is string && d.drawOfferedBy.size() <= 128 &&
+             d.createdAt is timestamp && d.createdAt <= request.time &&
+             d.updatedAt is timestamp && d.updatedAt <= request.time;
+    }
+
+    function canUpdateMatch(d, old, uid) {
+      let changed = d.diff(old).affectedKeys();
+      let isMember = uid in old.memberUids;
+      let oppUid = uid == old.whiteUid ? old.blackUid : old.whiteUid;
+      let isMyTurn = (old.turn == 'WHITE' && uid == old.whiteUid) ||
+                     (old.turn == 'BLACK' && uid == old.blackUid);
+
+      return old.status != 'FINISHED' &&
+             old.status != 'ABANDONED' &&
+             d.joinCode == old.joinCode &&
+             d.hostUid == old.hostUid &&
+             d.whiteUid == old.whiteUid &&
+             d.createdAt == old.createdAt &&
+             (
+               // Action: Join waiting room
+               (old.status == 'WAITING' && old.blackUid == '' && old.whiteUid != uid &&
+                d.status == 'ACTIVE' && d.blackUid == uid && d.blackName.size() >= 1 &&
+                d.memberUids.size() == 2 && d.memberUids.hasAll([old.whiteUid, uid]) &&
+                changed.hasOnly(['blackUid', 'blackName', 'memberUids', 'status', 'updatedAt'])) ||
+               // Action: Make move on player's turn
+               (old.status == 'ACTIVE' && isMember && isMyTurn &&
+                d.turn != old.turn &&
+                d.moveCount == old.moveCount + 1 &&
+                d.lastMoveUci.size() >= 4 && d.lastMoveSan.size() >= 1 &&
+                d.drawOfferedBy == '' &&
+                ((d.status == 'ACTIVE' && d.outcome == '' && d.winnerUid == '') ||
+                 (d.status == 'FINISHED' && d.outcome == 'CHECKMATE' && d.winnerUid == uid) ||
+                 (d.status == 'FINISHED' && d.outcome in ['STALEMATE', 'INSUFFICIENT_MATERIAL'] && d.winnerUid == '')) &&
+                changed.hasOnly(['fen', 'turn', 'moveCount', 'lastMoveUci', 'lastMoveSan',
+                                 'movesUci', 'status', 'outcome', 'winnerUid', 'drawOfferedBy', 'updatedAt'])) ||
+               // Action: Resign
+               (old.status == 'ACTIVE' && isMember &&
+                d.status == 'FINISHED' && d.outcome == 'RESIGNATION' &&
+                d.winnerUid == oppUid && d.drawOfferedBy == '' &&
+                changed.hasOnly(['status', 'outcome', 'winnerUid', 'drawOfferedBy', 'updatedAt'])) ||
+               // Action: Offer draw
+               (old.status == 'ACTIVE' && isMember &&
+                old.drawOfferedBy == '' && d.drawOfferedBy == uid &&
+                changed.hasOnly(['drawOfferedBy', 'updatedAt'])) ||
+               // Action: Cancel or decline draw
+               (old.status == 'ACTIVE' && isMember &&
+                old.drawOfferedBy != '' && d.drawOfferedBy == '' &&
+                changed.hasOnly(['drawOfferedBy', 'updatedAt'])) ||
+               // Action: Accept draw
+               (old.status == 'ACTIVE' && isMember &&
+                old.drawOfferedBy != '' && old.drawOfferedBy != uid &&
+                d.status == 'FINISHED' && d.outcome == 'DRAW' &&
+                d.winnerUid == '' && d.drawOfferedBy == '' &&
+                changed.hasOnly(['status', 'outcome', 'winnerUid', 'drawOfferedBy', 'updatedAt'])) ||
+               // Action: Host cancels waiting room
+               (old.status == 'WAITING' && old.hostUid == uid &&
+                d.status == 'ABANDONED' &&
+                changed.hasOnly(['status', 'updatedAt']))
+             );
+    }
+
+    match /matches/{matchId} {
+      allow get: if isSignedIn() && isValidId(matchId) && (
+        resource == null ||
+        request.auth.uid in existing().memberUids ||
+        existing().status == 'WAITING'
+      );
+
+      allow list: if isSignedIn() && (
+        request.auth.uid in existing().memberUids ||
+        existing().status == 'WAITING'
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(matchId) &&
+                       isValidMatch(incoming()) &&
+                       incoming().joinCode == matchId &&
+                       incoming().status == 'WAITING' &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().blackUid == '' &&
+                       incoming().blackName == '' &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().turn == 'WHITE' &&
+                       incoming().moveCount == 0 &&
+                       incoming().lastMoveUci == '' &&
+                       incoming().lastMoveSan == '' &&
+                       incoming().outcome == '' &&
+                       incoming().winnerUid == '' &&
+                       incoming().drawOfferedBy == '';
+
+      allow update: if isSignedIn() &&
+                       isValidId(matchId) &&
+                       isValidMatch(incoming()) &&
+                       canUpdateMatch(incoming(), existing(), request.auth.uid);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(matchId) &&
+                       existing().hostUid == request.auth.uid &&
+                       existing().status == 'WAITING';
+    }
+  }
+}

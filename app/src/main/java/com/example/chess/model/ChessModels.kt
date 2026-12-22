@@ -76,7 +76,8 @@ enum class GameStatus {
 
 enum class GameMode {
     VS_AI,
-    PASS_AND_PLAY
+    PASS_AND_PLAY,
+    ONLINE
 }
 
 enum class AiDifficulty(val depth: Int, val label: String) {

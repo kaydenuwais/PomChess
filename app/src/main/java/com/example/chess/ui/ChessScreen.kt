@@ -22,8 +22,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Button
@@ -56,11 +58,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.chess.engine.ChessNotation
 import com.example.chess.model.AiDifficulty
 import com.example.chess.model.BoardPalette
 import com.example.chess.model.GameMode
 import com.example.chess.model.GameStatus
 import com.example.chess.model.PieceColor
+import com.example.chess.online.OnlineChessHost
+import com.example.chess.review.GameReviewRequest
+import com.example.chess.review.GameReviewScreen
 import com.example.chess.ui.components.ChessBoard
 import com.example.chess.ui.components.GameOverDialog
 import com.example.chess.ui.components.MoveHistoryStrip
@@ -77,6 +83,38 @@ fun ChessScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
+    var activeReviewRequest by remember { mutableStateOf<GameReviewRequest?>(null) }
+
+    val launchLocalReview: () -> Unit = {
+        val movesUci = uiState.position.moveHistory.map { ChessNotation.toUci(it.move) }
+        if (movesUci.isNotEmpty()) {
+            val whiteName = "White"
+            val blackName = if (uiState.gameMode == GameMode.VS_AI) {
+                "PomChess AI (${uiState.aiDifficulty.label})"
+            } else {
+                "Black"
+            }
+            val resultSummary = when (uiState.gameStatus) {
+                GameStatus.CHECKMATE -> if (uiState.position.turn == PieceColor.WHITE) {
+                    "Black won by checkmate"
+                } else {
+                    "White won by checkmate"
+                }
+                GameStatus.STALEMATE -> "Draw by stalemate"
+                GameStatus.INSUFFICIENT_MATERIAL -> "Draw by insufficient material"
+                else -> "In progress (${movesUci.size} plies)"
+            }
+            viewModel.dismissGameOverDialog()
+            activeReviewRequest = GameReviewRequest(
+                title = if (uiState.gameMode == GameMode.VS_AI) "vs Engine (${uiState.aiDifficulty.label})" else "Local Match",
+                whitePlayerName = whiteName,
+                blackPlayerName = blackName,
+                resultSummary = resultSummary,
+                movesUci = movesUci,
+                startFlipped = uiState.isBoardFlipped
+            )
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.cues.collect { cue ->
@@ -102,7 +140,42 @@ fun ChessScreen(
         ) {
             val isWideLayout = maxWidth > 680.dp && maxWidth > maxHeight
 
-            if (isWideLayout) {
+            val reviewRequest = activeReviewRequest
+            if (reviewRequest != null) {
+                GameReviewScreen(
+                    request = reviewRequest,
+                    boardPalette = uiState.boardPalette,
+                    onClose = { activeReviewRequest = null },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = if (isWideLayout) 980.dp else 560.dp)
+                        .align(Alignment.Center)
+                )
+            } else if (uiState.gameMode == GameMode.ONLINE) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = if (isWideLayout) 880.dp else 560.dp)
+                        .align(Alignment.Center)
+                ) {
+                    TopHeaderBar(
+                        gameMode = uiState.gameMode,
+                        aiDifficulty = uiState.aiDifficulty,
+                        boardPalette = uiState.boardPalette,
+                        canReview = false,
+                        onModeSelected = viewModel::setGameMode,
+                        onDifficultySelected = viewModel::setAiDifficulty,
+                        onTogglePalette = viewModel::toggleBoardPalette,
+                        onOpenReview = launchLocalReview
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OnlineChessHost(
+                        boardPalette = uiState.boardPalette,
+                        onOpenReview = { req -> activeReviewRequest = req },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            } else if (isWideLayout) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -131,9 +204,11 @@ fun ChessScreen(
                             gameMode = uiState.gameMode,
                             aiDifficulty = uiState.aiDifficulty,
                             boardPalette = uiState.boardPalette,
+                            canReview = uiState.position.moveHistory.size >= 2,
                             onModeSelected = viewModel::setGameMode,
                             onDifficultySelected = viewModel::setAiDifficulty,
-                            onTogglePalette = viewModel::toggleBoardPalette
+                            onTogglePalette = viewModel::toggleBoardPalette,
+                            onOpenReview = launchLocalReview
                         )
 
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -168,9 +243,11 @@ fun ChessScreen(
                         gameMode = uiState.gameMode,
                         aiDifficulty = uiState.aiDifficulty,
                         boardPalette = uiState.boardPalette,
+                        canReview = uiState.position.moveHistory.size >= 2,
                         onModeSelected = viewModel::setGameMode,
                         onDifficultySelected = viewModel::setAiDifficulty,
-                        onTogglePalette = viewModel::toggleBoardPalette
+                        onTogglePalette = viewModel::toggleBoardPalette,
+                        onOpenReview = launchLocalReview
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
@@ -216,23 +293,26 @@ fun ChessScreen(
         }
     }
 
-    val pendingPromotions = uiState.pendingPromotionMoves
-    if (pendingPromotions != null && pendingPromotions.isNotEmpty()) {
-        PromotionDialog(
-            promotingColor = pendingPromotions.first().piece.color,
-            onPieceSelected = viewModel::onPromotionSelected,
-            onDismiss = viewModel::onPromotionDismissed
-        )
-    }
+    if (activeReviewRequest == null && uiState.gameMode != GameMode.ONLINE) {
+        val pendingPromotions = uiState.pendingPromotionMoves
+        if (pendingPromotions != null && pendingPromotions.isNotEmpty()) {
+            PromotionDialog(
+                promotingColor = pendingPromotions.first().piece.color,
+                onPieceSelected = viewModel::onPromotionSelected,
+                onDismiss = viewModel::onPromotionDismissed
+            )
+        }
 
-    if (uiState.showGameOverDialog && uiState.gameStatus.isGameOver) {
-        GameOverDialog(
-            gameStatus = uiState.gameStatus,
-            turn = uiState.position.turn,
-            totalMoves = uiState.position.moveHistory.size,
-            onPlayAgain = viewModel::newGame,
-            onReviewBoard = viewModel::dismissGameOverDialog
-        )
+        if (uiState.showGameOverDialog && uiState.gameStatus.isGameOver) {
+            GameOverDialog(
+                gameStatus = uiState.gameStatus,
+                turn = uiState.position.turn,
+                totalMoves = uiState.position.moveHistory.size,
+                onPlayAgain = viewModel::newGame,
+                onReviewBoard = viewModel::dismissGameOverDialog,
+                onAiReview = if (uiState.position.moveHistory.isNotEmpty()) launchLocalReview else null
+            )
+        }
     }
 }
 
@@ -241,9 +321,11 @@ private fun TopHeaderBar(
     gameMode: GameMode,
     aiDifficulty: AiDifficulty,
     boardPalette: BoardPalette,
+    canReview: Boolean,
     onModeSelected: (GameMode) -> Unit,
     onDifficultySelected: (AiDifficulty) -> Unit,
-    onTogglePalette: () -> Unit
+    onTogglePalette: () -> Unit,
+    onOpenReview: () -> Unit
 ) {
     var difficultyMenuExpanded by remember { mutableStateOf(false) }
 
@@ -305,6 +387,21 @@ private fun TopHeaderBar(
                     }
                 }
 
+                if (canReview) {
+                    IconButton(
+                        onClick = onOpenReview,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("open_ai_review_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = stringResource(R.string.action_ai_review),
+                            tint = ChampagneGold
+                        )
+                    }
+                }
+
                 IconButton(
                     onClick = onTogglePalette,
                     modifier = Modifier
@@ -332,7 +429,7 @@ private fun TopHeaderBar(
             SegmentedButton(
                 selected = gameMode == GameMode.VS_AI,
                 onClick = { onModeSelected(GameMode.VS_AI) },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                 colors = SegmentedButtonDefaults.colors(
                     activeContainerColor = SlateSurfaceElevated,
                     activeContentColor = ChampagneGold,
@@ -350,13 +447,13 @@ private fun TopHeaderBar(
                 },
                 modifier = Modifier.testTag("mode_vs_ai")
             ) {
-                Text(stringResource(R.string.mode_vs_ai))
+                Text(stringResource(R.string.mode_vs_ai), maxLines = 1)
             }
 
             SegmentedButton(
                 selected = gameMode == GameMode.PASS_AND_PLAY,
                 onClick = { onModeSelected(GameMode.PASS_AND_PLAY) },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                 colors = SegmentedButtonDefaults.colors(
                     activeContainerColor = SlateSurfaceElevated,
                     activeContentColor = ChampagneGold,
@@ -374,7 +471,31 @@ private fun TopHeaderBar(
                 },
                 modifier = Modifier.testTag("mode_pass_and_play")
             ) {
-                Text(stringResource(R.string.mode_pass_and_play))
+                Text(stringResource(R.string.mode_pass_and_play), maxLines = 1)
+            }
+
+            SegmentedButton(
+                selected = gameMode == GameMode.ONLINE,
+                onClick = { onModeSelected(GameMode.ONLINE) },
+                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = SlateSurfaceElevated,
+                    activeContentColor = ChampagneGold,
+                    inactiveContainerColor = SlateSurface,
+                    inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    activeBorderColor = ChampagneGold,
+                    inactiveBorderColor = SlateBorder
+                ),
+                icon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Public,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                modifier = Modifier.testTag("mode_online")
+            ) {
+                Text(stringResource(R.string.mode_online), maxLines = 1)
             }
         }
     }

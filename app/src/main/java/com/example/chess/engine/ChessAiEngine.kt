@@ -10,7 +10,7 @@ import kotlinx.coroutines.ensureActive
 
 object ChessAiEngine {
 
-    private const val MATE_SCORE = 100_000
+    const val MATE_SCORE = 100_000
     private const val INFINITY = 1_000_000
 
     private val PAWN_TABLE = intArrayOf(
@@ -124,6 +124,40 @@ object ChessAiEngine {
         }
 
         return bestCandidates.randomOrNull() ?: legalMoves.first()
+    }
+
+    data class EvaluatedCandidate(
+        val move: ChessMove,
+        val scoreWhiteCp: Int
+    )
+
+    suspend fun evaluateMoveCandidates(
+        position: ChessPosition,
+        depth: Int = 2
+    ): List<EvaluatedCandidate> {
+        val legalMoves = orderMoves(ChessRules.generateLegalMoves(position, position.turn))
+        if (legalMoves.isEmpty()) return emptyList()
+
+        val maximizingWhite = position.turn == PieceColor.WHITE
+        val results = ArrayList<EvaluatedCandidate>(legalMoves.size)
+        for (move in legalMoves) {
+            currentCoroutineContext().ensureActive()
+            val nextPos = ChessRules.applyMove(position, move, generateSan = false)
+            val score = alphaBeta(
+                position = nextPos,
+                depth = (depth - 1).coerceAtLeast(0),
+                ply = 1,
+                alpha = -INFINITY,
+                beta = INFINITY,
+                maximizingWhite = !maximizingWhite
+            )
+            results.add(EvaluatedCandidate(move = move, scoreWhiteCp = score))
+        }
+        return if (maximizingWhite) {
+            results.sortedByDescending { it.scoreWhiteCp }
+        } else {
+            results.sortedBy { it.scoreWhiteCp }
+        }
     }
 
     private suspend fun alphaBeta(

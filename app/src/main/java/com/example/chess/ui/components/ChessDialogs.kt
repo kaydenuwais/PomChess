@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material3.AlertDialog
@@ -126,7 +127,8 @@ fun GameOverDialog(
     turn: PieceColor,
     totalMoves: Int,
     onPlayAgain: () -> Unit,
-    onReviewBoard: () -> Unit
+    onReviewBoard: () -> Unit,
+    onAiReview: (() -> Unit)? = null
 ) {
     val isVictory = gameStatus == GameStatus.CHECKMATE
     val headline = when (gameStatus) {
@@ -167,13 +169,40 @@ fun GameOverDialog(
             )
         },
         text = {
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (onAiReview != null) {
+                    OutlinedButton(
+                        onClick = onAiReview,
+                        border = BorderStroke(1.dp, ChampagneGold),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("game_over_ai_review_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = ChampagneGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(
+                            text = stringResource(R.string.action_ai_review),
+                            color = ChampagneGold
+                        )
+                    }
+                }
+            }
         },
         confirmButton = {
             Button(

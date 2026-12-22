@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "OnlineMatch": {
+      "title": "OnlineMatch",
+      "description": "Real-time head-to-head online chess match between two Google-authenticated players.",
+      "type": "object",
+      "properties": {
+        "joinCode": {
+          "type": "string",
+          "description": "6-character uppercase room code matching the document ID."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["WAITING", "ACTIVE", "FINISHED", "ABANDONED"],
+          "description": "Lifecycle state of the match."
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player who created the match."
+        },
+        "whiteUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player controlling White pieces."
+        },
+        "whiteName": {
+          "type": "string",
+          "description": "Display name for White (1-40 chars)."
+        },
+        "blackUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player controlling Black pieces, or empty while waiting."
+        },
+        "blackName": {
+          "type": "string",
+          "description": "Display name for Black (0-40 chars)."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Participant UIDs (1 while waiting, 2 once joined)."
+        },
+        "fen": {
+          "type": "string",
+          "description": "Current board state in FEN notation."
+        },
+        "turn": {
+          "type": "string",
+          "enum": ["WHITE", "BLACK"],
+          "description": "Side to move next."
+        },
+        "moveCount": {
+          "type": "integer",
+          "description": "Total half-moves (plies) played."
+        },
+        "lastMoveUci": {
+          "type": "string",
+          "description": "Most recent move in UCI notation (e.g. e2e4 or e7e8q)."
+        },
+        "lastMoveSan": {
+          "type": "string",
+          "description": "Most recent move in standard algebraic notation."
+        },
+        "movesUci": {
+          "type": "array",
+          "description": "Ordered list of UCI moves played from the starting position (max 500)."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["", "CHECKMATE", "STALEMATE", "INSUFFICIENT_MATERIAL", "RESIGNATION", "DRAW"],
+          "description": "Final game outcome when status is FINISHED."
+        },
+        "winnerUid": {
+          "type": "string",
+          "description": "UID of the winning player, or empty when ongoing or drawn."
+        },
+        "drawOfferedBy": {
+          "type": "string",
+          "description": "UID of the player currently offering a draw, or empty string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (clients must write FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update (clients must write FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "joinCode",
+        "status",
+        "hostUid",
+        "whiteUid",
+        "whiteName",
+        "blackUid",
+        "blackName",
+        "memberUids",
+        "fen",
+        "turn",
+        "moveCount",
+        "lastMoveUci",
+        "lastMoveSan",
+        "movesUci",
+        "outcome",
+        "winnerUid",
+        "drawOfferedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/matches/{matchId}": {
+      "schema": {
+        "$ref": "#/entities/OnlineMatch"
+      },
+      "description": "Shared room documents for live online chess matches, keyed by 6-character joinCode."
+    }
+  }
+}
