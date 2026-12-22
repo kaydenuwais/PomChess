@@ -9,6 +9,8 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -88,7 +90,7 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
-    onAuthCancelled: () -> Unit
+    onAuthCancelled: (String?) -> Unit
 ) {
     val activity = context.findActivity() ?: run {
         onAuthError("Unable to launch Google Sign-In without an Activity context.")
@@ -118,8 +120,16 @@ fun onGoogleSignInClicked(
                 onAuthError("Unexpected credential type received.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            Log.w(AUTH_TAG, "Google Sign-In flow cancelled or rejected: ${e.message}", e)
+            onAuthCancelled(
+                "Sign-in was cancelled or rejected. Please choose a Google account on this device and try again."
+            )
+        } catch (e: NoCredentialException) {
+            Log.w(AUTH_TAG, "No Google credential available: ${e.message}", e)
+            onAuthError("No Google account available on this device. Add one in Settings and try again.")
+        } catch (e: GetCredentialUnsupportedException) {
+            Log.w(AUTH_TAG, "Credential Manager unsupported: ${e.message}", e)
+            onAuthError("Google Sign-In is not supported on this device.")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
